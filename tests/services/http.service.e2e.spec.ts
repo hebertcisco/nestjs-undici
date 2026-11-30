@@ -1,28 +1,42 @@
+import { jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
 import { lastValueFrom } from 'rxjs';
-import { request } from 'undici';
-import { HttpModule, HttpService } from '../../src';
+import type { request as undiciRequest } from 'undici';
 
-jest.mock('undici', () => ({
-  request: jest.fn(),
+const requestMock = jest.fn<typeof undiciRequest>();
+
+jest.unstable_mockModule('undici', () => ({
+  request: requestMock,
 }));
 
-const requestMock = request as jest.MockedFunction<typeof request>;
+const { HttpModule, HttpService } = await import('../../src');
 
-describe('HttpService', () => {
-  let service: HttpService;
-  let baseURL: string;
+describe('HttpService (e2e)', () => {
+  let moduleRef: TestingModule;
+  let service: InstanceType<typeof HttpService>;
 
   beforeAll(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      imports: [HttpModule.register({})],
+    moduleRef = await Test.createTestingModule({
+      imports: [
+        HttpModule.register({
+          isGlobal: true,
+          baseUrl: 'https://example.test',
+          headers: {
+            'x-client': 'nestjs-undici',
+          },
+        }),
+      ],
     }).compile();
 
-    service = module.get<HttpService>(HttpService);
-    baseURL = 'https://example.test/package.json';
+    service = moduleRef.get(HttpService);
+  });
+
+  afterAll(async () => {
+    await moduleRef.close();
   });
 
   beforeEach(() => {
+    jest.clearAllMocks();
     requestMock.mockResolvedValue({
       statusCode: 200,
       statusText: 'OK',
@@ -30,27 +44,47 @@ describe('HttpService', () => {
         'content-type': 'application/json',
       },
       body: {
-        json: jest.fn().mockResolvedValue({
+        json: jest.fn<() => Promise<{ name: string; version: string }>>().mockResolvedValue({
           name: 'undici',
-          version: '7.0.0',
+          version: '8.0.0',
         }),
       },
       trailers: {},
       opaque: null,
       context: {},
-    } as unknown as Awaited<ReturnType<typeof request>>);
+    } as unknown as Awaited<ReturnType<typeof undiciRequest>>);
   });
 
-  it('GET', async () => {
-    const response = await lastValueFrom(
-      service.request(baseURL, {
+  it('GET via baseUrl and merged headers', async () => {
+    const response = await lastValueFrom(service.get('/package.json'));
+
+    expect(response.statusCode).toBe(200);
+    expect(requestMock).toHaveBeenCalledWith(
+      'https://example.test/package.json',
+      expect.objectContaining({
         method: 'GET',
+        headers: {
+          'x-client': 'nestjs-undici',
+        },
+        signal: expect.any(AbortSignal),
+      }),
+    );
+  });
+
+  it('POST via helper method', async () => {
+    const response = await lastValueFrom(
+      service.post('/users', {
+        body: JSON.stringify({ name: 'Ada' }),
       }),
     );
 
-    expect(response?.statusCode).toBe(200);
-    expect(requestMock).toHaveBeenCalledWith(baseURL, {
-      method: 'GET',
-    });
+    expect(response.statusCode).toBe(200);
+    expect(requestMock).toHaveBeenCalledWith(
+      'https://example.test/users',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ name: 'Ada' }),
+      }),
+    );
   });
 });
