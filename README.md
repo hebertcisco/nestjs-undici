@@ -4,31 +4,35 @@
 [![Running Code Coverage](https://github.com/hebertcisco/nestjs-undici/actions/workflows/coverage.yml/badge.svg)](https://github.com/hebertcisco/nestjs-undici/actions/workflows/coverage.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**NestJS Undici** is a powerful HTTP client module for NestJS applications, built on top of [@nodejs/undici](https://github.com/nodejs/undici). It provides a simple and efficient way to make HTTP requests in your NestJS applications.
+**NestJS Undici** is a modern, high-performance HTTP client module for NestJS built on top of [@nodejs/undici](https://github.com/nodejs/undici).
 
 ## Features
 
-- 🚀 Built on top of [@nodejs/undici](https://github.com/nodejs/undici)
-- 🔄 Full TypeScript support
-- ⚡ High-performance HTTP client
-- 🔒 Secure by default
-- 🛠️ Easy to configure and use
-- 📦 Lightweight and dependency-free
-- 📝 Comprehensive documentation
+- Built on [@nodejs/undici](https://github.com/nodejs/undici) (v7 & v8) and NestJS (v10, v11 & v12)
+- Dual **ESM** and **CommonJS** package output with strict TypeScript declarations
+- Powered by NestJS `ConfigurableModuleBuilder` with `isGlobal`, `register`, and `registerAsync`
+- Custom injection decorators: `@InjectHttpOptions()` and `@InjectUndici()`
+- Typed HTTP verb helpers: `get`, `post`, `put`, `patch`, `delete`, `head`, and `request`
+- Automatic `AbortController` cancellation on RxJS `Observable` unsubscribe
+- Optional `baseUrl` resolution, non-mutating header merging, and request/response/error hooks
+- Graceful `OnModuleDestroy` dispatcher cleanup via `closeDispatcherOnDestroy`
+
+## Requirements
+
+- Node.js `>= 22.19.0`
+- NestJS `^10.0.0 || ^11.0.0 || ^12.0.0`
+- Undici `^7.0.0 || ^8.0.0`
+- RxJS `^7.0.0`
 
 ## Installation
 
 ```bash
-# Using npm
-npm install nestjs-undici
-
-# Using yarn
-yarn add nestjs-undici
+npm install nestjs-undici undici rxjs
 ```
 
 ## Quick Start
 
-1. Import the `HttpModule` in your root module:
+1. Register `HttpModule` in your application module:
 
 ```typescript
 import { Module } from '@nestjs/common';
@@ -37,7 +41,8 @@ import { HttpModule } from 'nestjs-undici';
 @Module({
   imports: [
     HttpModule.register({
-      // Optional configuration (Undici Request Options)
+      isGlobal: true,
+      baseUrl: 'https://api.example.com',
       headers: {
         'User-Agent': 'NestJS-Undici',
       },
@@ -47,7 +52,7 @@ import { HttpModule } from 'nestjs-undici';
 export class AppModule {}
 ```
 
-2. Inject and use the `HttpService` in your service:
+2. Inject and use `HttpService`:
 
 ```typescript
 import { Injectable } from '@nestjs/common';
@@ -55,14 +60,21 @@ import { HttpService } from 'nestjs-undici';
 import { lastValueFrom } from 'rxjs';
 
 @Injectable()
-export class AppService {
+export class UsersService {
   constructor(private readonly httpService: HttpService) {}
 
   async getUsers() {
+    const response = await lastValueFrom(this.httpService.get('/users'));
+    return response.body.json();
+  }
+
+  async createUser(payload: { name: string }) {
     const response = await lastValueFrom(
-      this.httpService.request('https://api.example.com/users')
+      this.httpService.post('/users', {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      }),
     );
-    
     return response.body.json();
   }
 }
@@ -70,83 +82,74 @@ export class AppService {
 
 ## Configuration
 
-The `HttpModule` can be configured using the `register` or `registerAsync` methods. The configuration object accepts standard [Undici Request Options](https://github.com/nodejs/undici#undicirequesturl-options-promise) and an optional `dispatcher`.
-
-### Synchronous Configuration
+### Synchronous (`HttpModule.register`)
 
 ```typescript
 import { Agent } from 'undici';
+import { HttpModule } from 'nestjs-undici';
 
 HttpModule.register({
+  isGlobal: true,
+  baseUrl: 'https://api.example.com',
   headers: {
-    'Content-Type': 'application/json',
+    'content-type': 'application/json',
   },
-  // You can set a custom dispatcher (e.g., for proxy or mocking)
   dispatcher: new Agent({
-    connect: {
-      timeout: 5000
-    }
+    connect: { timeout: 5000 },
   }),
+  closeDispatcherOnDestroy: true,
+  hooks: {
+    onRequest: context => {
+      // inspect or transform context.url / context.options
+      return context;
+    },
+    onResponse: (response, _context) => response,
+    onError: (error, _context) => {
+      // observe errors
+    },
+  },
 });
 ```
 
-### Asynchronous Configuration
+### Asynchronous (`HttpModule.registerAsync`)
 
 ```typescript
 HttpModule.registerAsync({
+  isGlobal: true,
+  imports: [ConfigModule],
   useFactory: async (configService: ConfigService) => ({
+    baseUrl: configService.get<string>('API_URL'),
     headers: {
-      'Authorization': await configService.get('API_KEY'),
+      authorization: `Bearer ${configService.get<string>('API_KEY')}`,
     },
   }),
   inject: [ConfigService],
 });
 ```
 
-## Advanced Usage
-
-### Making HTTP Requests
-
-```typescript
-// POST request
-const response = await lastValueFrom(
-  this.httpService.request('https://api.example.com/users', {
-    method: 'POST',
-    body: JSON.stringify({ name: 'John Doe' }),
-  })
-);
-```
-
-### Using Custom Dispatchers (Interception)
-
-To intercept requests or configure advanced behavior (like connection pools, proxies, or mocks), use a custom Dispatcher.
+### Custom Injection Decorators
 
 ```typescript
 import { Injectable } from '@nestjs/common';
-import { HttpService } from 'nestjs-undici';
-import { ProxyAgent } from 'undici';
+import {
+  InjectHttpOptions,
+  InjectUndici,
+  type HttpModuleOptions,
+} from 'nestjs-undici';
 
 @Injectable()
-export class AppService {
-  constructor(private readonly httpService: HttpService) {
-    // Set a global dispatcher for this service instance
-    this.httpService.setGlobalDispatcher(new ProxyAgent('http://my-proxy:8080'));
-  }
+export class DiagnosticsService {
+  constructor(
+    @InjectHttpOptions() private readonly options: HttpModuleOptions,
+    @InjectUndici() private readonly undiciOptions: HttpModuleOptions,
+  ) {}
 }
 ```
 
-## API Reference
+### Cancellation with RxJS
 
-For detailed API documentation, please visit our [documentation site](https://hebertcisco.github.io/nestjs-undici/).
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+Unsubscribing from any `Observable` returned by `HttpService` automatically aborts the underlying Undici request via `AbortController`. If you also pass your own `signal`, both signals are combined with `AbortSignal.any`.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Support
-
-If you find this package useful, please consider giving it a ⭐️ on [GitHub](https://github.com/hebertcisco/nestjs-undici).
+MIT — see [LICENSE](LICENSE).
