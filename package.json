@@ -54,7 +54,7 @@
     "@nestjs/platform-express": "^12.6.3",
     "@nestjs/testing": "^12.6.3",
     "@types/jest": "^30.0.0",
-    "@types/node": "^22.15.35",
+    "@types/node": "^26.6.11",
     "docsify": "^4.11.4",
     "eslint": "^9.39.0",
     "eslint-config-prettier": "^10.1.9",
