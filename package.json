@@ -46,7 +46,7 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand"
   },
   "devDependencies": {
-    "@commitlint/cli": "^19.8.1",
+    "@commitlint/cli": "^21.3.0",
     "@commitlint/config-angular": "^21.3.0",
     "@eslint/js": "^9.39.0",
     "@nestjs/common": "^12.6.3",
