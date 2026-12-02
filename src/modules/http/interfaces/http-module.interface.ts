@@ -1,25 +1,37 @@
-import type { Provider, ModuleMetadata, Type } from '@nestjs/common';
-import type { HttpModuleOptions } from '../types/http-module.type';
+import type {
+  InjectionToken,
+  ModuleMetadata,
+  OptionalFactoryDependency,
+  Provider,
+  Type,
+} from '@nestjs/common';
+import type {
+  HttpModuleExtraOptions,
+  HttpModuleOptions,
+} from '../types/http-module.type';
 
 export interface HttpModuleOptionsFactory {
   createHttpOptions(): Promise<HttpModuleOptions> | HttpModuleOptions;
 }
+
 export interface BodyMixin {
-  readonly body?: never; // throws on node v16.6.0
+  readonly body?: never;
   readonly bodyUsed: boolean;
   arrayBuffer(): Promise<ArrayBuffer>;
   blob(): Promise<Blob>;
   formData(): Promise<never>;
-  json(): Promise<any>;
+  json(): Promise<unknown>;
   text(): Promise<string>;
 }
+
 export interface HttpModuleAsyncOptions
-  extends Pick<ModuleMetadata, 'imports'> {
+  extends Pick<ModuleMetadata, 'imports'>,
+    HttpModuleExtraOptions {
   useExisting?: Type<HttpModuleOptionsFactory>;
   useClass?: Type<HttpModuleOptionsFactory>;
   useFactory?: (
-    ...args: any[]
+    ...args: unknown[]
   ) => Promise<HttpModuleOptions> | HttpModuleOptions;
-  inject?: any[];
+  inject?: Array<InjectionToken | OptionalFactoryDependency>;
   extraProviders?: Provider[];
 }

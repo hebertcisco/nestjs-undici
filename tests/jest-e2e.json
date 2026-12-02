@@ -1,10 +1,15 @@
 {
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": ".",
-  "setupFiles": ["../jest.setup.js"],
   "testEnvironment": "node",
+  "extensionsToTreatAsEsm": [".ts"],
   "testRegex": ".spec.ts$",
   "transform": {
-    "^.+\\.ts$": "ts-jest"
+    "^.+\\.ts$": [
+      "ts-jest",
+      {
+        "useESM": true
+      }
+    ]
   }
 }
